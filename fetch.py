@@ -3,13 +3,13 @@ from datetime import datetime, timezone
 
 import requests
 from dotenv import load_dotenv
+
 from aqi import us_aqi
 
 load_dotenv()
 
 LAT, LON = 24.86, 67.01
 OW_KEY = os.getenv("OPENWEATHER_KEY")
-
 
 
 def get_json(url, params):
@@ -31,8 +31,6 @@ def fetch_row():
         base,
     )["list"][0]["components"]
 
-    
-
     now = datetime.now(timezone.utc)
     return {
         "timestamp": now.replace(minute=0, second=0, microsecond=0).isoformat(),
@@ -44,7 +42,6 @@ def fetch_row():
         "pm2_5": pollution["pm2_5"],
         "pm10": pollution["pm10"],
         "aqi": us_aqi(pollution["pm2_5"], pollution["pm10"]),
-        "aqi_station_time": aq["data"]["time"]["s"] if ok else None,
     }
 
 
