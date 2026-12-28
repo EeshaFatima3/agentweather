@@ -3,12 +3,13 @@ from datetime import datetime, timezone
 
 import requests
 from dotenv import load_dotenv
+from aqi import us_aqi
 
 load_dotenv()
 
 LAT, LON = 24.86, 67.01
 OW_KEY = os.getenv("OPENWEATHER_KEY")
-AQ_TOKEN = os.getenv("AQICN_TOKEN")
+
 
 
 def get_json(url, params):
@@ -30,11 +31,7 @@ def fetch_row():
         base,
     )["list"][0]["components"]
 
-    aq = get_json(
-        "https://api.waqi.info/feed/karachi/",
-        {"token": AQ_TOKEN},
-    )
-    ok = aq["status"] == "ok"
+    
 
     now = datetime.now(timezone.utc)
     return {
@@ -46,7 +43,7 @@ def fetch_row():
         "precip_mm": weather.get("rain", {}).get("1h", 0.0),
         "pm2_5": pollution["pm2_5"],
         "pm10": pollution["pm10"],
-        "aqi": aq["data"]["aqi"] if ok else None,
+        "aqi": us_aqi(pollution["pm2_5"], pollution["pm10"]),
         "aqi_station_time": aq["data"]["time"]["s"] if ok else None,
     }
 
