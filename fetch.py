@@ -1,6 +1,6 @@
 import os
 from datetime import datetime, timezone
-
+import time
 import requests
 from dotenv import load_dotenv
 
@@ -12,11 +12,21 @@ LAT, LON = 24.86, 67.01
 OW_KEY = os.getenv("OPENWEATHER_KEY")
 
 
-def get_json(url, params):
-    r = requests.get(url, params=params, timeout=30)
-    if r.status_code != 200:
-        raise RuntimeError(f"Request failed with status {r.status_code}")
-    return r.json()
+def get_json(url, params, tries=5):
+    for attempt in range(1, tries + 1):
+        try:
+            r = requests.get(url, params=params, timeout=90)
+            if r.status_code == 200:
+                return r.json()
+            problem = f"status {r.status_code}"
+            if r.status_code < 500 and r.status_code != 429:
+                break  # retrying won't fix a bad key or request
+        except (requests.Timeout, requests.ConnectionError) as e:
+            problem = type(e).__name__  # keeps the key out of the message
+        if attempt < tries:
+            print(f"Attempt {attempt} failed ({problem}), retrying...")
+            time.sleep(5 * attempt)
+    raise RuntimeError(f"Request failed: {problem}")
 
 
 def fetch_row():
