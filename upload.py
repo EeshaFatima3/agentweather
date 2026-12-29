@@ -7,14 +7,17 @@ from dotenv import load_dotenv
 load_dotenv()
 
 
-def get_feature_group():
-    project = hopsworks.login(
+def get_project():
+    return hopsworks.login(
         project=os.getenv("HOPSWORKS_PROJECT"),
         host=os.getenv("HOPSWORKS_HOST"),
         port=443,
         api_key_value=os.getenv("HOPSWORKS_KEY"),
     )
-    return project.get_feature_store().get_or_create_feature_group(
+
+
+def get_feature_group():
+    return get_project().get_feature_store().get_or_create_feature_group(
         name="weather_features",
         version=2,
         description="Hourly weather and air quality features for Karachi",
@@ -23,7 +26,6 @@ def get_feature_group():
         time_travel_format="HUDI",
         stream=True,
     )
-
 
 def prepare(df):
     df = df.rename(columns={"timestamp": "event_time"})
