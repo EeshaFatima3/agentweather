@@ -4,3 +4,4 @@ __pycache__/
 cache/
 history.csv
 features.csv
+models/
