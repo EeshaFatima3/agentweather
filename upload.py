@@ -19,19 +19,20 @@ def get_project():
 def get_feature_group():
     return get_project().get_feature_store().get_or_create_feature_group(
         name="weather_features",
-        version=2,
+        version=3,
         description="Hourly weather and air quality features for Karachi",
-        primary_key=["event_time"],
-        event_time="event_time",
+        primary_key=["event_id"],
         time_travel_format="HUDI",
         stream=True,
     )
 
+
 def prepare(df):
-    df = df.rename(columns={"timestamp": "event_time"})
-    numbers = df.columns.drop("event_time")
-    # One number type everywhere, so later hourly inserts match
-    df[numbers] = df[numbers].astype("float64")
+    df = df.copy()
+    times = pd.to_datetime(df.pop("timestamp"), utc=True)
+    df = df.astype("float64")
+    epoch = pd.Timestamp("1970-01-01", tz="UTC")
+    df.insert(0, "event_id", (times - epoch) // pd.Timedelta("1s"))
     return df
 
 

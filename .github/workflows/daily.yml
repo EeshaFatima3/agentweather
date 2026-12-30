@@ -1,0 +1,24 @@
+name: Daily training
+on:
+  schedule:
+    - cron: "30 20 * * *"
+  workflow_dispatch:
+
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    env:
+      HOPSWORKS_KEY: ${{ secrets.HOPSWORKS_KEY }}
+      HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+      HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements-train.txt
+      - run: python download.py
+      - run: python train.py
+      - run: python train_sarimax.py
+      - run: python train_lstm.py
+      - run: python register.py
