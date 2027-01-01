@@ -8,6 +8,7 @@ import torch
 from langgraph.graph import END, START, StateGraph
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 from torch import nn
+from drift import make_drift_agent
 
 from features import TARGETS
 from upload import get_project
@@ -22,6 +23,7 @@ class State(TypedDict, total=False):
     alerts: list
     hazards: list
     report: str
+    drift: list
 
 
 class Forecaster(nn.Module):
@@ -92,15 +94,16 @@ def forecast_agent(state: State):
     save(fs, "forecast_ledger", ["made_at", "forecast_time", "metric"], rows)
     return {"forecasts": rows}
 
-
 graph = StateGraph(State)
 graph.add_node("forecast", forecast_agent)
 graph.add_node("alert", make_alert_agent(fs))
 graph.add_node("weather_report", make_report_agent(fs))
+graph.add_node("drift_check", make_drift_agent(fs, registry))
 graph.add_edge(START, "forecast")
 graph.add_edge("forecast", "alert")
 graph.add_edge("alert", "weather_report")
-graph.add_edge("weather_report", END)
+graph.add_edge("weather_report", "drift_check")
+graph.add_edge("drift_check", END)
 app = graph.compile()
 
 if __name__ == "__main__":
@@ -108,3 +111,6 @@ if __name__ == "__main__":
     for row in result["alerts"]:
         print(f"\n{row['audience']}: {row['message']}")
     print("\n" + result["report"])
+    print("\nDrift events:", len(result["drift"]))
+    for row in result["drift"]:
+        print(row["metric"], row["drift_type"], round(row["score"], 2), row["action"])

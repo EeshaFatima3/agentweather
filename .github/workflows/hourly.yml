@@ -1,20 +1,32 @@
-name: Hourly feature pipeline
+name: Hourly pipeline and agents
 on:
   schedule:
     - cron: "17 * * * *"
   workflow_dispatch:
 
+permissions:
+  contents: read
+  actions: write
+  issues: write
+
+concurrency:
+  group: hourly
+
 jobs:
   run:
     runs-on: ubuntu-latest
+    env:
+      HOPSWORKS_KEY: ${{ secrets.HOPSWORKS_KEY }}
+      HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
+      HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+      GROQ_KEY: ${{ secrets.GROQ_KEY }}
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements-pipeline.txt
+      - run: pip install -r requirements-train.txt
       - run: python pipeline.py
-        env:
-          HOPSWORKS_KEY: ${{ secrets.HOPSWORKS_KEY }}
-          HOPSWORKS_PROJECT: ${{ secrets.HOPSWORKS_PROJECT }}
-          HOPSWORKS_HOST: ${{ secrets.HOPSWORKS_HOST }}
+      - run: sleep 180  # give Hopsworks time to save the new rows
+      - run: python agents.py

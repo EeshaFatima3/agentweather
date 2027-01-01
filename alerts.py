@@ -95,7 +95,8 @@ def make_alert_agent(fs):
                 "effort outdoors; never advise less indoor activity. "
                 "Reply in JSON with the keys " +
                 ", ".join(AUDIENCES) +
-                ". Each value is one or two plain sentences."
+                ". Each value is one sentence of advice only; do not "
+                "repeat the hazard list."
             )
             messages = call_llm(fs, prompt)
             if messages:
