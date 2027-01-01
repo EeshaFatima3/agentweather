@@ -34,15 +34,22 @@ def find_hazards(forecasts):
     return hazards
 
 
-def save(fs, name, key, rows):
-    group = fs.get_or_create_feature_group(
-        name=name, version=1, primary_key=key,
-        time_travel_format="HUDI", stream=True,
-    )
-    group.insert(pd.DataFrame(rows))
+def save(fs, name, key, rows, tries=5):
+    for attempt in range(1, tries + 1):
+        try:
+            group = fs.get_or_create_feature_group(
+                name=name, version=1, primary_key=key,
+                time_travel_format="HUDI", stream=True,
+            )
+            group.insert(pd.DataFrame(rows))
+            return
+        except Exception as e:
+            if attempt == tries:
+                raise
+            print(f"Saving {name} failed ({type(e).__name__}), retrying...")
+            time.sleep(20 * attempt)
 
-
-def call_llm(fs, prompt):
+def call_llm(fs, prompt, agent="alert", keys=AUDIENCES):
     start = time.time()
     reply, status, error = "", "ok", "none"
     result = None
@@ -60,11 +67,11 @@ def call_llm(fs, prompt):
         r.raise_for_status()
         reply = r.json()["choices"][0]["message"]["content"]
         parsed = json.loads(reply)
-        result = {a: str(parsed[a]) for a in AUDIENCES}
+        result = {a: str(parsed[a]) for a in keys}
     except Exception as e:
         status, error = "failed", f"{type(e).__name__}: {e}"[:500]
 
-    row = {"called_at": int(start * 1000), "agent": "alert",
+    row = {"called_at": int(start * 1000), "agent": agent,
            "prompt": prompt, "response": reply or "none",
            "latency_s": round(time.time() - start, 2),
            "status": status, "error": error}
@@ -84,11 +91,16 @@ def make_alert_agent(fs):
                 "24 hours. Use only these hazards: " + "; ".join(hazards) +
                 ". Do not add measurements, terms or risks that are not in "
                 "that list. Mention the hazards relevant to each audience, "
-                "with simple advice. Reply in JSON with the keys " +
+                "with simple advice. For poor air, advise less time and "
+                "effort outdoors; never advise less indoor activity. "
+                "Reply in JSON with the keys " +
                 ", ".join(AUDIENCES) +
                 ". Each value is one or two plain sentences."
             )
             messages = call_llm(fs, prompt)
+            if messages:
+                facts = "; ".join(hazards)
+                messages = {a: f"{facts}. {m}" for a, m in messages.items()}            
         if messages is None:  # fallback without the LLM
             text = ("Alerts: " + "; ".join(hazards) if hazards
                     else "No hazards expected in the next 24 hours.")
@@ -98,6 +110,6 @@ def make_alert_agent(fs):
         rows = [{"created_at": now, "audience": a, "message": messages[a]}
                 for a in AUDIENCES]
         save(fs, "alerts", ["created_at", "audience"], rows)
-        return {"alerts": rows}
+        return {"alerts": rows, "hazards": hazards}
 
     return alert_agent

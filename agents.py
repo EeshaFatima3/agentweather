@@ -1,5 +1,6 @@
 from typing import TypedDict
-
+from alerts import make_alert_agent, save
+from report import make_report_agent
 import joblib
 import numpy as np
 import pandas as pd
@@ -7,7 +8,7 @@ import torch
 from langgraph.graph import END, START, StateGraph
 from statsmodels.tsa.statespace.sarimax import SARIMAX
 from torch import nn
-from alerts import make_alert_agent
+
 from features import TARGETS
 from upload import get_project
 
@@ -19,6 +20,8 @@ registry = project.get_model_registry()
 class State(TypedDict, total=False):
     forecasts: list
     alerts: list
+    hazards: list
+    report: str
 
 
 class Forecaster(nn.Module):
@@ -86,24 +89,22 @@ def forecast_agent(state: State):
              "value": float(series[h])}
             for metric, series in values.items() for h in range(24)]
 
-    ledger = fs.get_or_create_feature_group(
-        name="forecast_ledger", version=1,
-        primary_key=["made_at", "forecast_time", "metric"],
-        time_travel_format="HUDI", stream=True,
-    )
-    ledger.insert(pd.DataFrame(rows))
+    save(fs, "forecast_ledger", ["made_at", "forecast_time", "metric"], rows)
     return {"forecasts": rows}
 
 
 graph = StateGraph(State)
 graph.add_node("forecast", forecast_agent)
 graph.add_node("alert", make_alert_agent(fs))
+graph.add_node("weather_report", make_report_agent(fs))
 graph.add_edge(START, "forecast")
 graph.add_edge("forecast", "alert")
-graph.add_edge("alert", END)
+graph.add_edge("alert", "weather_report")
+graph.add_edge("weather_report", END)
 app = graph.compile()
 
 if __name__ == "__main__":
     result = app.invoke({})
     for row in result["alerts"]:
         print(f"\n{row['audience']}: {row['message']}")
+    print("\n" + result["report"])
